@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Class Management — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card">
+        <div class="card-head"><h3>Create Class</h3></div>
+        <p>e.g. Class 1–10, with Section. Tag it with the Academic Year it belongs to.</p>
+        <form id="classForm">
+          <div class="form-grid">
+            <div class="field"><label>Class Name</label><input type="text" id="className" placeholder="e.g. Class 6" required></div>
+            <div class="field"><label>Section</label><input type="text" id="section" placeholder="e.g. A"></div>
+            <div class="field"><label>Academic Year</label><input type="text" id="academicYear" placeholder="e.g. 2026-2027" required></div>
+            <div class="field"><label>Monthly Fee</label><input type="number" id="monthlyFee" min="0" required></div>
+            <div class="field"><label>Annual Fee</label><input type="number" id="annualFee" min="0" required></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveBtn">Save Class Data to Database</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" style="background:var(--gold-light);border:1px solid #EBD9AF;box-shadow:none;">
+        <div class="card-head"><h3 style="color:var(--gold);">New Academic Year — Increase Fees</h3></div>
+        <p>Fees usually go up every year. Pick the year to copy classes <em>from</em>, the new year to create, and how much to increase — this creates fresh class records for the new year with updated fees, without touching last year's classes or students.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label>Copy Classes From (Source Year)</label>
+            <select id="sourceYear"><option value="">Select a year…</option></select>
+          </div>
+          <div class="field"><label>New Academic Year</label><input type="text" id="targetYear" placeholder="e.g. 2027-2028" required></div>
+          <div class="field"><label>Increase Fees By (%)</label><input type="number" id="increasePercent" min="0" step="0.5" value="10"></div>
+          <div class="field"><label>Or Flat Increase — Monthly (Rs.)</label><input type="number" id="increaseFlatMonthly" min="0" value="0"></div>
+          <div class="field"><label>Or Flat Increase — Annual (Rs.)</label><input type="number" id="increaseFlatAnnual" min="0" value="0"></div>
+        </div>
+        <p style="margin-top:8px;font-size:12.5px;">Percentage and flat increase both apply together if you fill both in — leave either at 0 to skip it.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-gold" id="rolloverBtn">Create Classes for New Year</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>View Class-wise Student List</h3>
+        </div>
+        <div class="form-grid" style="grid-template-columns:1fr;margin-bottom:14px;">
+          <select id="classFilter"><option value="">All classes — select one to filter…</option></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Class</th><th>Student No</th><th>Name</th><th>Father</th><th>B-Form</th></tr></thead>
+            <tbody id="classListBody"><tr class="empty-row"><td colspan="5">Select a class to view its students.</td></tr></tbody>
+          </table>
+        </div>
+        <p style="margin-top:14px;">
+          Need to enroll a new student into a class?
+          <a href="new-student.html">Go to New Student →</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>All Classes</h3>
+          <select id="yearFilter" style="max-width:220px;"><option value="">All years</option></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Class</th><th>Section</th><th>Academic Year</th><th>Monthly Fee</th><th>Annual Fee</th></tr></thead>
+            <tbody id="classesBody"><tr class="empty-row"><td colspan="5">No classes yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Class Management', breadcrumb: 'Module 7 — Create classes, enroll students, view class lists' });
+  await requireAuth();
+
+  const classFilter = document.getElementById('classFilter');
+  const yearFilter = document.getElementById('yearFilter');
+  const classesBody = document.getElementById('classesBody');
+  const classListBody = document.getElementById('classListBody');
+  const sourceYear = document.getElementById('sourceYear');
+  const targetYear = document.getElementById('targetYear');
+
+  document.getElementById('academicYear').value = currentAcademicYear();
+  targetYear.value = nextAcademicYear(currentAcademicYear());
+
+  let allClasses = [];
+
+  function renderClassesTable(list){
+    classesBody.innerHTML = list.length
+      ? list.map(c => `
+          <tr><td>${c.className}</td><td>${c.section || '—'}</td><td>${c.academicYear || '—'}</td><td>${formatCurrency(c.monthlyFee)}</td><td>${formatCurrency(c.annualFee)}</td></tr>
+        `).join('')
+      : '<tr class="empty-row"><td colspan="5">No classes yet — create one above.</td></tr>';
+  }
+
+  function renderYearDropdowns(years){
+    const opts = years.map(y => `<option value="${y}">${y}</option>`).join('');
+    yearFilter.innerHTML = '<option value="">All years</option>' + opts;
+    sourceYear.innerHTML = '<option value="">Select a year…</option>' + opts;
+    if (years.length) sourceYear.value = years[0];
+  }
+
+  async function loadClasses(){
+    allClasses = await getAllClasses();
+
+    classFilter.innerHTML = '<option value="">All classes — select one to filter…</option>' +
+      allClasses.map(c => `<option value="${c.id}">${c.className}${c.section ? ' - ' + c.section : ''}${c.academicYear ? ' (' + c.academicYear + ')' : ''}</option>`).join('');
+
+    renderYearDropdowns(distinctAcademicYears(allClasses));
+    renderClassesTable(allClasses);
+    return allClasses;
+  }
+
+  await loadClasses();
+
+  yearFilter.addEventListener('change', () => {
+    const list = yearFilter.value ? allClasses.filter(c => (c.academicYear || '') === yearFilter.value) : allClasses;
+    renderClassesTable(list);
+  });
+
+  classFilter.addEventListener('change', async () => {
+    if (!classFilter.value){
+      classListBody.innerHTML = '<tr class="empty-row"><td colspan="5">Select a class to view its students.</td></tr>';
+      return;
+    }
+    classListBody.innerHTML = '<tr class="empty-row"><td colspan="5">Loading…</td></tr>';
+    const students = await studentsInClass(classFilter.value);
+    classListBody.innerHTML = students.length
+      ? students.map(s => `
+          <tr><td>${s.className || ''} ${s.section || ''}</td><td>${s.studentNo || ''}</td><td>${s.name || ''}</td><td>${s.father || ''}</td><td>${s.bForm || '—'}</td></tr>
+        `).join('')
+      : '<tr class="empty-row"><td colspan="5">No students enrolled in this class yet.</td></tr>';
+  });
+
+  document.getElementById('classForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('saveBtn');
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    try {
+      await addClass({
+        className: document.getElementById('className').value.trim(),
+        section: document.getElementById('section').value.trim(),
+        academicYear: document.getElementById('academicYear').value.trim(),
+        monthlyFee: Number(document.getElementById('monthlyFee').value || 0),
+        annualFee: Number(document.getElementById('annualFee').value || 0)
+      });
+      showToast('Class saved to database.', 'success');
+      document.getElementById('classForm').reset();
+      document.getElementById('academicYear').value = currentAcademicYear();
+      await loadClasses();
+    } catch(err){
+      console.error(err);
+      showToast('Could not save class. ' + friendlyDbError(err), 'error');
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Class Data to Database';
+    }
+  });
+
+  sourceYear.addEventListener('change', () => {
+    if (sourceYear.value) targetYear.value = nextAcademicYear(sourceYear.value);
+  });
+
+  document.getElementById('rolloverBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('rolloverBtn');
+    if (!sourceYear.value){ showToast('Pick a source year to copy classes from.', 'error'); return; }
+    if (!targetYear.value.trim()){ showToast('Enter the new academic year.', 'error'); return; }
+
+    btn.disabled = true; btn.textContent = 'Creating…';
+    try {
+      const result = await rolloverClassesForNewYear({
+        sourceYear: sourceYear.value,
+        targetYear: targetYear.value.trim(),
+        increasePercent: Number(document.getElementById('increasePercent').value || 0),
+        increaseFlatMonthly: Number(document.getElementById('increaseFlatMonthly').value || 0),
+        increaseFlatAnnual: Number(document.getElementById('increaseFlatAnnual').value || 0)
+      });
+      if (result.total === 0){
+        showToast('No classes found for that source year.', 'error');
+      } else {
+        showToast(`Created ${result.created} class(es) for ${targetYear.value.trim()}${result.skipped ? ` (${result.skipped} already existed)` : ''}.`, 'success');
+        await loadClasses();
+      }
+    } catch(err){
+      console.error(err);
+      showToast('Could not create new-year classes. ' + friendlyDbError(err), 'error');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Create Classes for New Year';
+    }
+  });
+})();
+</script>
+</body>
+</html>

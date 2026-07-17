@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Haseeb School — Management System</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ SPLASH: 3D Rotating Logo ============ -->
+<div class="splash" id="splash">
+  <div class="splash-stage">
+    <div class="splash-seal" id="splashSeal">
+      <div class="seal-face">
+        <img src="logo.png" alt="Al-Haseeb Model Sec. School">
+      </div>
+      <div class="seal-face back">
+        <img src="logo.png" alt="Al-Haseeb Model Sec. School">
+      </div>
+    </div>
+  </div>
+  <h1>Al-Haseeb Model Sec. School</h1>
+  <p>Management System</p>
+  <div class="splash-hint"><span class="dot"></span> Tap the logo to sign in</div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <div class="login-badge"><img src="logo.png" alt="Haseeb School"></div>
+    <h1 style="font-size:20px;">Admin Login</h1>
+    <p style="margin-bottom:20px;">Sign in to manage Haseeb School</p>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" placeholder="Admin123" required autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="••••••••" required autocomplete="current-password">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Login</button>
+    </form>
+    <p style="margin-top:18px;font-size:11.5px;color:var(--ink-muted);">
+      Only one active session is allowed at a time. Idle sessions auto-lock after 1 minute.
+    </p>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  const splash = document.getElementById('splash');
+  const seal = document.getElementById('splashSeal');
+  const loginScreen = document.getElementById('loginScreen');
+  const errorBox = document.getElementById('errorBox');
+  const loginForm = document.getElementById('loginForm');
+  const loginBtn = document.getElementById('loginBtn');
+
+  const params = new URLSearchParams(window.location.search);
+  const IDLE_LIMIT_MS = 60 * 1000;
+
+  function showLoginNotice(){
+    if (params.get('locked')){
+      errorBox.textContent = 'Your session was locked after 1 minute of inactivity. Please sign in again.';
+      errorBox.classList.add('show');
+    } else if (params.get('kicked')){
+      errorBox.textContent = 'You were signed out because this account logged in from another device or tab.';
+      errorBox.classList.add('show');
+    }
+  }
+
+  function revealLogin(){
+    splash.classList.add('hide');
+    seal.classList.add('paused');
+    loginScreen.classList.add('show');
+    showLoginNotice();
+  }
+
+  document.querySelector('.splash-stage').addEventListener('click', revealLogin);
+
+  // If already logged in within the idle window, skip straight to
+  // the dashboard (flowchart: "Resume Dashboard Directly").
+  const loggedIn = sessionStorage.getItem('hs_logged_in') === '1';
+  const lastActivity = Number(sessionStorage.getItem('hs_last_activity') || 0);
+  const withinWindow = lastActivity && (Date.now() - lastActivity) < IDLE_LIMIT_MS;
+  if (loggedIn && withinWindow && !params.get('locked') && !params.get('kicked')){
+    window.location.href = 'dashboard.html';
+  } else if (loggedIn){
+    sessionStorage.removeItem('hs_logged_in');
+    revealLogin();
+  }
+
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    errorBox.classList.remove('show');
+    loginBtn.disabled = true;
+    loginBtn.textContent = 'Signing in…';
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+
+    if (checkLogin(username, password)){
+      sessionStorage.setItem('hs_logged_in', '1');
+      sessionStorage.setItem('hs_last_activity', Date.now().toString());
+      window.location.href = 'dashboard.html';
+    } else {
+      errorBox.textContent = 'Invalid username or password.';
+      errorBox.classList.add('show');
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Login';
+    }
+  });
+})();
+</script>
+</body>
+</html>
