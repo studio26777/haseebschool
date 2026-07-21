@@ -144,7 +144,24 @@ async function rolloverClassesForNewYear({ sourceYear, targetYear, increasePerce
 }
 
 /* -------------------- FEE PAYMENTS -------------------- */
+/**
+ * Saves a fee payment. Before saving a "monthly" or "annual" fee,
+ * this checks whether a payment of that same type + period already
+ * exists for this student, and blocks it if so — this is what stops
+ * the same month (e.g. "July 2026") from being recorded more than
+ * once for the same student, which was inflating the payment history
+ * / total received on the Fee Slip page.
+ */
 async function addFeePayment(payment){
+  if (payment.type === 'monthly' || payment.type === 'annual'){
+    const existing = await paymentsForStudent(payment.studentId);
+    const alreadyPaid = existing.some(p => p.type === payment.type && p.period === payment.period);
+    if (alreadyPaid){
+      const label = payment.type === 'monthly' ? 'Monthly' : 'Annual';
+      throw new Error(`${label} fee for ${payment.period} has already been recorded for this student.`);
+    }
+  }
+
   const ref = await addDoc(collection(db, 'feePayments'), {
     ...payment,
     amount: Number(payment.amount || 0),
@@ -217,16 +234,6 @@ async function paymentsForStudent(studentId){
   const snap = await getDocs(query(collection(db, 'feePayments'), where('studentId', '==', studentId)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
     .sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-}
-
-/**
- * Finds an existing payment already recorded for this student, for the
- * same fee type ('monthly'/'annual') and the same period — used to stop
- * the same month's fee being collected twice by mistake.
- */
-async function findExistingPayment(studentId, type, period){
-  const payments = await paymentsForStudent(studentId);
-  return payments.find(p => p.type === type && (p.period || '').trim() === (period || '').trim()) || null;
 }
 
 async function allFeePayments(){
@@ -318,4 +325,193 @@ function downloadJSON(obj, filename){
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
+}
+
+/* -------------------- ATTENDANCE -------------------- */
+/**
+ * Marks attendance for a batch of students on one date. Upserts —
+ * if a record already exists for a student on that date it is
+ * updated instead of duplicated (same idea as the fee-payment fix).
+ */
+async function markAttendance(records){
+  let saved = 0;
+  for (const r of records){
+    const snap = await getDocs(query(
+      collection(db, 'attendance'),
+      where('studentId', '==', r.studentId),
+      where('date', '==', r.date)
+    ));
+    if (!snap.empty){
+      await updateDoc(doc(db, 'attendance', snap.docs[0].id), { status: r.status, updatedAt: serverTimestamp() });
+    } else {
+      await addDoc(collection(db, 'attendance'), {
+        studentId: r.studentId,
+        studentNo: r.studentNo || '',
+        name: r.name || '',
+        classId: r.classId || null,
+        className: r.className || '',
+        date: r.date,
+        status: r.status,
+        createdAt: serverTimestamp()
+      });
+    }
+    saved++;
+  }
+  return { saved };
+}
+
+async function getAttendanceForClassDate(classId, date){
+  const snap = await getDocs(query(
+    collection(db, 'attendance'),
+    where('classId', '==', classId),
+    where('date', '==', date)
+  ));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function getAttendanceForStudent(studentId){
+  const snap = await getDocs(query(collection(db, 'attendance'), where('studentId', '==', studentId)));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+
+function attendanceSummary(records){
+  const summary = { present: 0, absent: 0, leave: 0, total: records.length };
+  records.forEach(r => { if (summary[r.status] !== undefined) summary[r.status]++; });
+  return summary;
+}
+
+/* -------------------- NOTICE BOARD -------------------- */
+async function addNotice(data){
+  const ref = await addDoc(collection(db, 'notices'), {
+    title: (data.title || '').trim(),
+    message: (data.message || '').trim(),
+    createdAt: serverTimestamp()
+  });
+  return ref.id;
+}
+
+async function getAllNotices(){
+  const snap = await getDocs(query(collection(db, 'notices'), orderBy('createdAt', 'desc')));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function deleteNotice(id){
+  await deleteDoc(doc(db, 'notices', id));
+}
+
+/* -------------------- STAFF -------------------- */
+async function addStaff(data){
+  const ref = await addDoc(collection(db, 'staff'), {
+    name: (data.name || '').trim(),
+    designation: (data.designation || '').trim(),
+    subject: (data.subject || '').trim(),
+    phone: (data.phone || '').trim(),
+    salary: Number(data.salary || 0),
+    joiningDate: (data.joiningDate || '').trim(),
+    createdAt: serverTimestamp()
+  });
+  return ref.id;
+}
+
+async function getAllStaff(){
+  const snap = await getDocs(query(collection(db, 'staff'), orderBy('createdAt', 'desc')));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function updateStaff(id, data){
+  await updateDoc(doc(db, 'staff', id), data);
+}
+
+async function deleteStaff(id){
+  await deleteDoc(doc(db, 'staff', id));
+}
+
+/* -------------------- EXPENSES -------------------- */
+async function addExpense(data){
+  const ref = await addDoc(collection(db, 'expenses'), {
+    category: (data.category || '').trim(),
+    description: (data.description || '').trim(),
+    amount: Number(data.amount || 0),
+    date: (data.date || '').trim(),
+    createdAt: serverTimestamp()
+  });
+  return ref.id;
+}
+
+async function getAllExpenses(){
+  const snap = await getDocs(query(collection(db, 'expenses'), orderBy('createdAt', 'desc')));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function deleteExpense(id){
+  await deleteDoc(doc(db, 'expenses', id));
+}
+
+function totalExpenses(expenses){
+  return expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+}
+
+/* -------------------- DELETE STUDENT -------------------- */
+/**
+ * Deletes a student AND everything tied to them — fee payments and
+ * result/marks records — so no orphaned data is left behind in the
+ * database.
+ */
+async function deleteStudent(id){
+  const feeSnap = await getDocs(query(collection(db, 'feePayments'), where('studentId', '==', id)));
+  for (const d of feeSnap.docs){
+    await deleteDoc(doc(db, 'feePayments', d.id));
+  }
+  const resultSnap = await getDocs(query(collection(db, 'results'), where('studentId', '==', id)));
+  for (const d of resultSnap.docs){
+    await deleteDoc(doc(db, 'results', d.id));
+  }
+  await deleteDoc(doc(db, 'students', id));
+}
+
+/* -------------------- DELETE CLASS -------------------- */
+async function deleteClass(id){
+  await deleteDoc(doc(db, 'classes', id));
+}
+
+/* -------------------- MONTHLY FINANCIAL REPORT -------------------- */
+function tsToYearMonth(ts){
+  if (!ts || !ts.seconds) return null;
+  const d = new Date(ts.seconds * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+async function feePaymentsInMonth(yearMonth){
+  const all = await allFeePayments();
+  return all.filter(p => tsToYearMonth(p.createdAt) === yearMonth);
+}
+
+async function expensesInMonth(yearMonth){
+  const all = await getAllExpenses();
+  return all.filter(e => (e.date || '').slice(0, 7) === yearMonth);
+}
+
+async function totalStaffSalaries(){
+  const staff = await getAllStaff();
+  return staff.reduce((sum, s) => sum + Number(s.salary || 0), 0);
+}
+
+/**
+ * Builds the full monthly financial picture: fees received that
+ * month, non-salary expenses recorded that month, total staff
+ * salaries (assumed paid every month), and the resulting net
+ * balance (what's left after outflows).
+ */
+async function monthlyFinancialReport(yearMonth){
+  const [payments, expenses, salaryTotal] = await Promise.all([
+    feePaymentsInMonth(yearMonth),
+    expensesInMonth(yearMonth),
+    totalStaffSalaries()
+  ]);
+  const feesReceived = payments.reduce((s, p) => s + (p.amount || 0), 0);
+  const expenseTotal = totalExpenses(expenses);
+  const totalOutflow = expenseTotal + salaryTotal;
+  const netBalance = feesReceived - totalOutflow;
+  return { yearMonth, payments, expenses, feesReceived, expenseTotal, salaryTotal, totalOutflow, netBalance };
 }

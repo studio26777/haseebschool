@@ -93,6 +93,9 @@ use, with live data in Firestore.
   and results — open it any time to restore or inspect data manually.
 - Idle sessions auto-lock after 1 minute, and only one device/tab can be
   logged in as Admin at a time — logging in elsewhere signs the other one out.
+- **Duplicate fee payments are now blocked**: `data.js`'s `addFeePayment()`
+  checks whether a monthly/annual payment for the same period already exists
+  for that student before saving, so the same month can't be recorded twice.
 
 ## Academic Year & Fee Increases
 - Every class now has an **Academic Year** (e.g. `2026-2027`), set when you

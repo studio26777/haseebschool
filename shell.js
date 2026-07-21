@@ -5,7 +5,8 @@
 
 const NAV_ITEMS = [
   { group: 'Overview', links: [
-    { href: 'dashboard.html', num: '•', label: 'Dashboard' }
+    { href: 'dashboard.html', num: '•', label: 'Dashboard' },
+    { href: 'notices.html', num: '★', label: 'Notice Board' }
   ]},
   { group: 'Students', links: [
     { href: 'new-student.html', num: '1', label: 'New Student' },
@@ -21,6 +22,11 @@ const NAV_ITEMS = [
     { href: 'promotion.html', num: '6', label: 'Change Section / Promotion' },
     { href: 'class-management.html', num: '7', label: 'Class Management' },
     { href: 'result-management.html', num: '8', label: 'Result Management' }
+  ]},
+  { group: 'Administration', links: [
+    { href: 'staff.html', num: '👤', label: 'Staff Management' },
+    { href: 'expenses.html', num: 'Rs', label: 'Expense Tracker' },
+    { href: 'finance-report.html', num: '📊', label: 'Monthly Financial Report' }
   ]},
   { group: 'System', links: [
     { href: 'backup.html', num: '⇩', label: 'Database Backup' }
@@ -57,6 +63,7 @@ function renderShell({ title, breadcrumb }){
           </a>
         </div>
       </aside>
+      <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
     `;
   }
 

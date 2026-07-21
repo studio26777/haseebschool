@@ -14,11 +14,25 @@
     <div id="topbar-mount"></div>
     <div class="page">
 
+      <div class="hero-banner">
+        <div>
+          <h2>Welcome back, Admin</h2>
+          <p>Here's what's happening at Al-Haseeb Model Sec. School today.</p>
+        </div>
+      </div>
+
       <div class="stat-row" id="statRow">
         <div class="stat-card"><div class="label">Total Students</div><div class="value" id="statStudents">—</div></div>
         <div class="stat-card"><div class="label">Total Classes</div><div class="value" id="statClasses">—</div></div>
-        <div class="stat-card success"><div class="label">Fees Received (All Time)</div><div class="value" id="statReceived">—</div></div>
         <div class="stat-card danger"><div class="label">Defaulters (This Month)</div><div class="value" id="statDefaulters">—</div></div>
+      </div>
+
+      <div class="card" id="noticesCard">
+        <div class="card-head">
+          <h3>Latest Notices</h3>
+          <a href="notices.html" class="btn btn-outline btn-sm">View All →</a>
+        </div>
+        <div id="noticesMini"><p>Loading…</p></div>
       </div>
 
       <h3 style="margin-bottom:14px;">Modules</h3>
@@ -71,6 +85,30 @@
           <p>Enter subject-wise marks, calculate grade, generate result card.</p>
           <span class="go">Open →</span>
         </a>
+        <a href="finance-report.html" class="module-card">
+          <div class="icon">📊</div>
+          <h3>Monthly Financial Report</h3>
+          <p>Fees received vs. expenses & salaries, and what's left.</p>
+          <span class="go">Open →</span>
+        </a>
+        <a href="notices.html" class="module-card">
+          <div class="icon" style="background:var(--gold-light);color:var(--gold);">★</div>
+          <h3>Notice Board</h3>
+          <p>Post and manage school announcements.</p>
+          <span class="go">Open →</span>
+        </a>
+        <a href="staff.html" class="module-card">
+          <div class="icon">👤</div>
+          <h3>Staff Management</h3>
+          <p>Add and manage teacher and staff records.</p>
+          <span class="go">Open →</span>
+        </a>
+        <a href="expenses.html" class="module-card">
+          <div class="icon" style="background:var(--danger-bg);color:var(--danger);">Rs</div>
+          <h3>Expense Tracker</h3>
+          <p>Record and review school expenses by category.</p>
+          <span class="go">Open →</span>
+        </a>
         <a href="defaulter-list.html" class="module-card">
           <div class="icon" style="background:var(--danger-bg);color:var(--danger);">!</div>
           <h3>Defaulter List</h3>
@@ -106,10 +144,26 @@
     ]);
     document.getElementById('statStudents').textContent = students.length;
     document.getElementById('statClasses').textContent = classes.length;
-    document.getElementById('statReceived').textContent = formatCurrency(payments.reduce((s,p)=>s+(p.amount||0),0));
     document.getElementById('statDefaulters').textContent = defaulters.length;
   } catch (e) {
     console.error(e);
+  }
+
+  try {
+    const notices = await getAllNotices();
+    const mini = document.getElementById('noticesMini');
+    const latest = notices.slice(0, 3);
+    mini.innerHTML = latest.length
+      ? latest.map(n => `
+          <div class="notice-mini">
+            <h5>${n.title}</h5>
+            <p>${n.message}</p>
+          </div>
+        `).join('')
+      : '<p>No notices posted yet.</p>';
+  } catch(e){
+    console.error(e);
+    document.getElementById('noticesMini').innerHTML = '<p>Could not load notices.</p>';
   }
 })();
 </script>

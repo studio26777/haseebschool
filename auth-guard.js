@@ -186,9 +186,33 @@ function highlightActiveNav(){
   });
   const toggle = document.querySelector('.menu-toggle');
   const sidebar = document.querySelector('.sidebar');
-  if (toggle && sidebar){
-    toggle.addEventListener('click', () => sidebar.classList.toggle('open'));
+  const backdrop = document.getElementById('sidebar-backdrop');
+
+  function openSidebar(){
+    if (sidebar) sidebar.classList.add('open');
+    if (backdrop) backdrop.classList.add('show');
   }
+  function closeSidebar(){
+    if (sidebar) sidebar.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('show');
+  }
+
+  if (toggle && sidebar){
+    toggle.addEventListener('click', () => {
+      sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
+    });
+  }
+  if (backdrop){
+    backdrop.addEventListener('click', closeSidebar);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSidebar();
+  });
+  // Close the menu automatically after picking a link, so it
+  // doesn't stay open covering the next page.
+  document.querySelectorAll('.nav-link').forEach(a => {
+    a.addEventListener('click', closeSidebar);
+  });
 }
 
 /**

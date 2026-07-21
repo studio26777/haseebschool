@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monthly Financial Report — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card">
+        <div class="card-head"><h3>Select Month</h3></div>
+        <div class="form-grid" style="grid-template-columns:220px;">
+          <div class="field"><label>Month</label><input type="month" id="monthInput"></div>
+        </div>
+      </div>
+
+      <div class="stat-row" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));">
+        <div class="stat-card success">
+          <div class="label">Fees Received</div>
+          <div class="value" id="statFees">—</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="label">Expenses (Non-Salary)</div>
+          <div class="value" id="statExpenses">—</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="label">Staff Salaries</div>
+          <div class="value" id="statSalaries">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Net Balance</div>
+          <div class="value" id="statNet">—</div>
+        </div>
+      </div>
+
+      <div class="card" style="background:var(--accent-light);border:1px solid var(--accent-pale);box-shadow:none;">
+        <p style="margin:0;color:var(--primary-dark);" id="summaryLine">Loading summary…</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Fee Payments This Month</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Student No</th><th>Type</th><th>Period</th><th>Amount</th></tr></thead>
+            <tbody id="feeBody"><tr class="empty-row"><td colspan="4">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Expenses This Month</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead>
+            <tbody id="expenseBody"><tr class="empty-row"><td colspan="4">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Staff Salaries (Monthly)</h3></div>
+        <p style="margin-bottom:14px;">Assumes every staff member's salary is paid once this month — update Staff Management if someone wasn't paid.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Designation</th><th>Salary</th></tr></thead>
+            <tbody id="staffBody"><tr class="empty-row"><td colspan="3">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Monthly Financial Report', breadcrumb: 'Fees received vs. expenses & salaries, and what\'s left' });
+  await requireAuth();
+
+  const monthInput = document.getElementById('monthInput');
+  const now = new Date();
+  monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  function monthLabel(ym){
+    const [y, m] = ym.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  }
+
+  async function loadReport(){
+    const ym = monthInput.value;
+    if (!ym) return;
+
+    document.getElementById('feeBody').innerHTML = '<tr class="empty-row"><td colspan="4">Loading…</td></tr>';
+    document.getElementById('expenseBody').innerHTML = '<tr class="empty-row"><td colspan="4">Loading…</td></tr>';
+    document.getElementById('staffBody').innerHTML = '<tr class="empty-row"><td colspan="3">Loading…</td></tr>';
+
+    try {
+      const report = await monthlyFinancialReport(ym);
+      const staff = await getAllStaff();
+
+      document.getElementById('statFees').textContent = formatCurrency(report.feesReceived);
+      document.getElementById('statExpenses').textContent = formatCurrency(report.expenseTotal);
+      document.getElementById('statSalaries').textContent = formatCurrency(report.salaryTotal);
+      const netEl = document.getElementById('statNet');
+      netEl.textContent = formatCurrency(report.netBalance);
+      netEl.style.color = report.netBalance >= 0 ? 'var(--success)' : 'var(--danger)';
+
+      document.getElementById('summaryLine').textContent =
+        `In ${monthLabel(ym)}: received ${formatCurrency(report.feesReceived)} in fees, spent ${formatCurrency(report.totalOutflow)} total (${formatCurrency(report.expenseTotal)} expenses + ${formatCurrency(report.salaryTotal)} salaries) — ` +
+        (report.netBalance >= 0
+          ? `leaving a surplus of ${formatCurrency(report.netBalance)}.`
+          : `a shortfall of ${formatCurrency(Math.abs(report.netBalance))}.`);
+
+      document.getElementById('feeBody').innerHTML = report.payments.length
+        ? report.payments.map(p => `<tr><td>${p.studentNo || '—'}</td><td>${p.type || '—'}</td><td>${p.period || '—'}</td><td>${formatCurrency(p.amount)}</td></tr>`).join('')
+        : '<tr class="empty-row"><td colspan="4">No fee payments recorded this month.</td></tr>';
+
+      document.getElementById('expenseBody').innerHTML = report.expenses.length
+        ? report.expenses.map(e => `<tr><td>${e.date || '—'}</td><td><span class="badge badge-neutral">${e.category || '—'}</span></td><td>${e.description || '—'}</td><td>${formatCurrency(e.amount)}</td></tr>`).join('')
+        : '<tr class="empty-row"><td colspan="4">No expenses recorded this month.</td></tr>';
+
+      document.getElementById('staffBody').innerHTML = staff.length
+        ? staff.map(s => `<tr><td>${s.name || '—'}</td><td>${s.designation || '—'}</td><td>${formatCurrency(s.salary)}</td></tr>`).join('')
+        : '<tr class="empty-row"><td colspan="3">No staff added yet.</td></tr>';
+    } catch(e){
+      console.error(e);
+      showToast('Could not load report. ' + friendlyDbError(e), 'error');
+    }
+  }
+
+  monthInput.addEventListener('change', loadReport);
+  await loadReport();
+})();
+</script>
+</body>
+</html>

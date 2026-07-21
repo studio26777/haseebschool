@@ -49,6 +49,7 @@
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="saveBtn">Save Changes to Database</button>
             <button type="button" class="btn btn-outline" id="cancelBtn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="deleteBtn" style="margin-left:auto;">Delete Student</button>
           </div>
         </form>
       </div>
@@ -99,11 +100,29 @@
           <td>${s.name || '—'}</td>
           <td>${s.className || '—'} ${s.section || ''}</td>
           <td>${s.father || '—'}</td>
-          <td><button class="btn btn-outline btn-sm" data-edit="${s.id}">Edit</button></td>
+          <td style="display:flex;gap:6px;">
+            <button class="btn btn-outline btn-sm" data-edit="${s.id}">Edit</button>
+            <button class="btn btn-danger btn-sm" data-del="${s.id}">Delete</button>
+          </td>
         </tr>
       `).join('');
       resultsBody.querySelectorAll('[data-edit]').forEach(btn => {
         btn.addEventListener('click', () => openEdit(rows.find(r => r.id === btn.dataset.edit)));
+      });
+      resultsBody.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const s = rows.find(r => r.id === btn.dataset.del);
+          if (!confirm(`Delete student "${s ? s.name : ''}"? This cannot be undone.`)) return;
+          try {
+            await deleteStudent(btn.dataset.del);
+            showToast('Student deleted.', 'success');
+            if (currentId === btn.dataset.del){ editCard.style.display = 'none'; currentId = null; }
+            runSearch();
+          } catch(e){
+            console.error(e);
+            showToast('Could not delete student. ' + friendlyDbError(e), 'error');
+          }
+        });
       });
     } catch(e){
       console.error(e);
@@ -130,6 +149,24 @@
   document.getElementById('searchBtn').addEventListener('click', runSearch);
   document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
   document.getElementById('cancelBtn').addEventListener('click', () => { editCard.style.display = 'none'; currentId = null; });
+  document.getElementById('deleteBtn').addEventListener('click', async () => {
+    if (!currentId) return;
+    if (!confirm('Delete this student? This cannot be undone.')) return;
+    const deleteBtn = document.getElementById('deleteBtn');
+    deleteBtn.disabled = true; deleteBtn.textContent = 'Deleting…';
+    try {
+      await deleteStudent(currentId);
+      showToast('Student deleted.', 'success');
+      editCard.style.display = 'none';
+      currentId = null;
+      runSearch();
+    } catch(e){
+      console.error(e);
+      showToast('Could not delete student. ' + friendlyDbError(e), 'error');
+    } finally {
+      deleteBtn.disabled = false; deleteBtn.textContent = 'Delete Student';
+    }
+  });
   runSearch();
 
   document.getElementById('editForm').addEventListener('submit', async (e) => {

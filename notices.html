@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notice Board — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card">
+        <div class="card-head"><h3>Post a New Notice</h3></div>
+        <form id="noticeForm">
+          <div class="form-grid" style="grid-template-columns:1fr;">
+            <div class="field"><label>Title</label><input type="text" id="title" placeholder="e.g. Mid-Term Exams Schedule" required></div>
+            <div class="field">
+              <label>Message</label>
+              <textarea id="message" rows="4" placeholder="Write the announcement details here…" required
+                style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);font-size:14px;font-family:var(--font-body);background:var(--surface-muted);resize:vertical;"></textarea>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="postBtn">Post Notice</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>All Notices</h3>
+          <span class="badge badge-neutral" id="countBadge">…</span>
+        </div>
+        <div class="notice-list" id="noticeList">
+          <p>Loading…</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Notice Board', breadcrumb: 'Post and manage announcements for staff/parents to see on the live site' });
+  await requireAuth();
+
+  const noticeList = document.getElementById('noticeList');
+  const countBadge = document.getElementById('countBadge');
+
+  function formatDate(ts){
+    if (!ts || !ts.seconds) return '';
+    return new Date(ts.seconds * 1000).toLocaleString();
+  }
+
+  async function loadNotices(){
+    noticeList.innerHTML = '<p>Loading…</p>';
+    try {
+      const notices = await getAllNotices();
+      countBadge.textContent = `${notices.length} notice${notices.length === 1 ? '' : 's'}`;
+      noticeList.innerHTML = notices.length
+        ? notices.map(n => `
+            <div class="notice-card">
+              <div>
+                <h4>${n.title}</h4>
+                <p style="margin:0;">${n.message}</p>
+                <div class="notice-date">${formatDate(n.createdAt)}</div>
+              </div>
+              <button class="btn btn-outline btn-sm" data-del="${n.id}">Delete</button>
+            </div>
+          `).join('')
+        : '<p>No notices posted yet.</p>';
+
+      noticeList.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Delete this notice?')) return;
+          try {
+            await deleteNotice(btn.dataset.del);
+            showToast('Notice deleted.', 'success');
+            loadNotices();
+          } catch(e){
+            console.error(e);
+            showToast('Could not delete notice. ' + friendlyDbError(e), 'error');
+          }
+        });
+      });
+    } catch(e){
+      console.error(e);
+      noticeList.innerHTML = '<p>Error loading notices.</p>';
+    }
+  }
+
+  await loadNotices();
+
+  document.getElementById('noticeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const postBtn = document.getElementById('postBtn');
+    postBtn.disabled = true; postBtn.textContent = 'Posting…';
+    try {
+      await addNotice({
+        title: document.getElementById('title').value,
+        message: document.getElementById('message').value
+      });
+      showToast('Notice posted.', 'success');
+      document.getElementById('noticeForm').reset();
+      await loadNotices();
+    } catch(err){
+      console.error(err);
+      showToast('Could not post notice. ' + friendlyDbError(err), 'error');
+    } finally {
+      postBtn.disabled = false; postBtn.textContent = 'Post Notice';
+    }
+  });
+})();
+</script>
+</body>
+</html>

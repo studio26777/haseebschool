@@ -76,8 +76,8 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Class</th><th>Section</th><th>Academic Year</th><th>Monthly Fee</th><th>Annual Fee</th></tr></thead>
-            <tbody id="classesBody"><tr class="empty-row"><td colspan="5">No classes yet.</td></tr></tbody>
+            <thead><tr><th>Class</th><th>Section</th><th>Academic Year</th><th>Monthly Fee</th><th>Annual Fee</th><th></th></tr></thead>
+            <tbody id="classesBody"><tr class="empty-row"><td colspan="6">No classes yet.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -112,9 +112,23 @@
   function renderClassesTable(list){
     classesBody.innerHTML = list.length
       ? list.map(c => `
-          <tr><td>${c.className}</td><td>${c.section || '—'}</td><td>${c.academicYear || '—'}</td><td>${formatCurrency(c.monthlyFee)}</td><td>${formatCurrency(c.annualFee)}</td></tr>
+          <tr><td>${c.className}</td><td>${c.section || '—'}</td><td>${c.academicYear || '—'}</td><td>${formatCurrency(c.monthlyFee)}</td><td>${formatCurrency(c.annualFee)}</td><td><button class="btn btn-danger btn-sm" data-del-class="${c.id}">Delete</button></td></tr>
         `).join('')
-      : '<tr class="empty-row"><td colspan="5">No classes yet — create one above.</td></tr>';
+      : '<tr class="empty-row"><td colspan="6">No classes yet — create one above.</td></tr>';
+
+    classesBody.querySelectorAll('[data-del-class]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this class? Students already tagged to it will keep their existing data, but the class itself will be removed from the list.')) return;
+        try {
+          await deleteClass(btn.dataset.delClass);
+          showToast('Class deleted.', 'success');
+          await loadClasses();
+        } catch(e){
+          console.error(e);
+          showToast('Could not delete class. ' + friendlyDbError(e), 'error');
+        }
+      });
+    });
   }
 
   function renderYearDropdowns(years){

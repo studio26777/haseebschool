@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staff Management — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card">
+        <div class="card-head"><h3>Add Staff / Teacher</h3></div>
+        <form id="staffForm">
+          <div class="form-grid">
+            <div class="field"><label>Full Name</label><input type="text" id="name" required></div>
+            <div class="field"><label>Designation</label><input type="text" id="designation" placeholder="e.g. Teacher, Peon, Accountant" required></div>
+            <div class="field"><label>Subject (if teacher)</label><input type="text" id="subject" placeholder="e.g. Mathematics"></div>
+            <div class="field"><label>Phone</label><input type="tel" id="phone"></div>
+            <div class="field"><label>Monthly Salary</label><input type="number" id="salary" min="0" value="0"></div>
+            <div class="field"><label>Joining Date</label><input type="date" id="joiningDate"></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveBtn">Save Staff Record</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>All Staff</h3>
+          <span class="badge badge-neutral" id="countBadge">…</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Designation</th><th>Subject</th><th>Phone</th><th>Salary</th><th>Joined</th><th></th></tr></thead>
+            <tbody id="staffBody"><tr class="empty-row"><td colspan="7">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Staff Management', breadcrumb: 'Add and manage teachers and other staff records' });
+  await requireAuth();
+
+  const staffBody = document.getElementById('staffBody');
+  const countBadge = document.getElementById('countBadge');
+
+  async function loadStaff(){
+    staffBody.innerHTML = '<tr class="empty-row"><td colspan="7">Loading…</td></tr>';
+    try {
+      const staff = await getAllStaff();
+      countBadge.textContent = `${staff.length} member${staff.length === 1 ? '' : 's'}`;
+      staffBody.innerHTML = staff.length
+        ? staff.map(s => `
+            <tr>
+              <td>${s.name || '—'}</td>
+              <td>${s.designation || '—'}</td>
+              <td>${s.subject || '—'}</td>
+              <td>${s.phone || '—'}</td>
+              <td>${formatCurrency(s.salary)}</td>
+              <td>${s.joiningDate || '—'}</td>
+              <td><button class="btn btn-outline btn-sm" data-del="${s.id}">Remove</button></td>
+            </tr>
+          `).join('')
+        : '<tr class="empty-row"><td colspan="7">No staff added yet.</td></tr>';
+
+      staffBody.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Remove this staff record?')) return;
+          try {
+            await deleteStaff(btn.dataset.del);
+            showToast('Staff record removed.', 'success');
+            loadStaff();
+          } catch(e){
+            console.error(e);
+            showToast('Could not remove record. ' + friendlyDbError(e), 'error');
+          }
+        });
+      });
+    } catch(e){
+      console.error(e);
+      staffBody.innerHTML = '<tr class="empty-row"><td colspan="7">Error loading staff.</td></tr>';
+    }
+  }
+
+  await loadStaff();
+
+  document.getElementById('staffForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('saveBtn');
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    try {
+      await addStaff({
+        name: document.getElementById('name').value,
+        designation: document.getElementById('designation').value,
+        subject: document.getElementById('subject').value,
+        phone: document.getElementById('phone').value,
+        salary: document.getElementById('salary').value,
+        joiningDate: document.getElementById('joiningDate').value
+      });
+      showToast('Staff record saved.', 'success');
+      document.getElementById('staffForm').reset();
+      await loadStaff();
+    } catch(err){
+      console.error(err);
+      showToast('Could not save staff record. ' + friendlyDbError(err), 'error');
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Staff Record';
+    }
+  });
+})();
+</script>
+</body>
+</html>

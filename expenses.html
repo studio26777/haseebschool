@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Tracker — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="stat-row" style="grid-template-columns:repeat(2,1fr);">
+        <div class="stat-card danger"><div class="label">Total Expenses (All Time)</div><div class="value" id="statTotalExpenses">—</div></div>
+        <div class="stat-card"><div class="label">Number of Entries</div><div class="value" id="statCount">—</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Add Expense</h3></div>
+        <form id="expenseForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>Category</label>
+              <select id="category" required>
+                <option value="">Select category…</option>
+                <option>Salaries</option>
+                <option>Utility Bills</option>
+                <option>Maintenance</option>
+                <option>Stationery / Supplies</option>
+                <option>Furniture / Equipment</option>
+                <option>Transport</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="field"><label>Amount</label><input type="number" id="amount" min="0" required></div>
+            <div class="field"><label>Date</label><input type="date" id="date" required></div>
+            <div class="field" style="grid-column:1/-1;"><label>Description</label><input type="text" id="description" placeholder="e.g. Electricity bill for July"></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveBtn">Save Expense</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>All Expenses</h3>
+          <select id="categoryFilter" style="max-width:220px;"><option value="">All categories</option></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th></th></tr></thead>
+            <tbody id="expenseBody"><tr class="empty-row"><td colspan="5">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Expense Tracker', breadcrumb: 'Record and review school expenses' });
+  await requireAuth();
+
+  document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+
+  const expenseBody = document.getElementById('expenseBody');
+  const categoryFilter = document.getElementById('categoryFilter');
+  let allExpenses = [];
+
+  function renderTable(list){
+    expenseBody.innerHTML = list.length
+      ? list.map(x => `
+          <tr>
+            <td>${x.date || '—'}</td>
+            <td><span class="badge badge-neutral">${x.category || '—'}</span></td>
+            <td>${x.description || '—'}</td>
+            <td>${formatCurrency(x.amount)}</td>
+            <td><button class="btn btn-outline btn-sm" data-del="${x.id}">Delete</button></td>
+          </tr>
+        `).join('')
+      : '<tr class="empty-row"><td colspan="5">No expenses recorded yet.</td></tr>';
+
+    expenseBody.querySelectorAll('[data-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this expense entry?')) return;
+        try {
+          await deleteExpense(btn.dataset.del);
+          showToast('Expense deleted.', 'success');
+          await loadExpenses();
+        } catch(e){
+          console.error(e);
+          showToast('Could not delete. ' + friendlyDbError(e), 'error');
+        }
+      });
+    });
+  }
+
+  async function loadExpenses(){
+    expenseBody.innerHTML = '<tr class="empty-row"><td colspan="5">Loading…</td></tr>';
+    try {
+      allExpenses = await getAllExpenses();
+      document.getElementById('statTotalExpenses').textContent = formatCurrency(totalExpenses(allExpenses));
+      document.getElementById('statCount').textContent = allExpenses.length;
+
+      const cats = Array.from(new Set(allExpenses.map(x => x.category).filter(Boolean)));
+      categoryFilter.innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+
+      renderTable(allExpenses);
+    } catch(e){
+      console.error(e);
+      expenseBody.innerHTML = '<tr class="empty-row"><td colspan="5">Error loading expenses.</td></tr>';
+    }
+  }
+
+  categoryFilter.addEventListener('change', () => {
+    const list = categoryFilter.value ? allExpenses.filter(x => x.category === categoryFilter.value) : allExpenses;
+    renderTable(list);
+  });
+
+  await loadExpenses();
+
+  document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('saveBtn');
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    try {
+      await addExpense({
+        category: document.getElementById('category').value,
+        amount: document.getElementById('amount').value,
+        date: document.getElementById('date').value,
+        description: document.getElementById('description').value
+      });
+      showToast('Expense saved.', 'success');
+      document.getElementById('expenseForm').reset();
+      document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+      await loadExpenses();
+    } catch(err){
+      console.error(err);
+      showToast('Could not save expense. ' + friendlyDbError(err), 'error');
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Expense';
+    }
+  });
+})();
+</script>
+</body>
+</html>
