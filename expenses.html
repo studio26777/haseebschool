@@ -38,7 +38,19 @@
             </div>
             <div class="field"><label>Amount</label><input type="number" id="amount" min="0" required></div>
             <div class="field"><label>Date</label><input type="date" id="date" required></div>
-            <div class="field" style="grid-column:1/-1;"><label>Description</label><input type="text" id="description" placeholder="e.g. Electricity bill for July"></div>
+          </div>
+
+          <div class="field" id="staffField" style="display:none;">
+            <label>Select Staff Member</label>
+            <select id="staffSelect"><option value="">Select staff…</option></select>
+          </div>
+          <div class="field" id="otherItemField" style="display:none;">
+            <label>Item Name</label>
+            <input type="text" id="otherItemName" placeholder="e.g. Whiteboard markers">
+          </div>
+          <div class="field" id="descriptionField">
+            <label>Description</label>
+            <input type="text" id="description" placeholder="e.g. Electricity bill for July">
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="saveBtn">Save Expense</button>
@@ -78,7 +90,40 @@
 
   const expenseBody = document.getElementById('expenseBody');
   const categoryFilter = document.getElementById('categoryFilter');
+  const categorySelect = document.getElementById('category');
+  const staffField = document.getElementById('staffField');
+  const staffSelect = document.getElementById('staffSelect');
+  const otherItemField = document.getElementById('otherItemField');
+  const otherItemName = document.getElementById('otherItemName');
+  const descriptionField = document.getElementById('descriptionField');
+  const descriptionInput = document.getElementById('description');
   let allExpenses = [];
+  let allStaff = [];
+
+  try {
+    allStaff = await getAllStaff();
+    staffSelect.innerHTML = '<option value="">Select staff…</option>' +
+      allStaff.map(s => `<option value="${s.id}">${s.name}${s.designation ? ' — ' + s.designation : ''}</option>`).join('');
+  } catch(e){ console.error(e); }
+
+  categorySelect.addEventListener('change', () => {
+    const val = categorySelect.value;
+    staffField.style.display = val === 'Salaries' ? '' : 'none';
+    otherItemField.style.display = val === 'Other' ? '' : 'none';
+    // Description stays free-text for everything except Salaries,
+    // where it gets auto-filled from the selected staff member.
+    descriptionField.style.display = val === 'Salaries' ? 'none' : '';
+    if (val !== 'Salaries'){ staffSelect.value = ''; }
+    if (val !== 'Other'){ otherItemName.value = ''; }
+  });
+
+  staffSelect.addEventListener('change', () => {
+    const staff = allStaff.find(s => s.id === staffSelect.value);
+    if (staff){
+      document.getElementById('amount').value = staff.salary || 0;
+      descriptionInput.value = `${staff.name}${staff.designation ? ' — ' + staff.designation : ''} salary`;
+    }
+  });
 
   function renderTable(list){
     expenseBody.innerHTML = list.length
@@ -136,16 +181,38 @@
     e.preventDefault();
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    const category = categorySelect.value;
+    if (category === 'Other' && !otherItemName.value.trim()){
+      showToast('Enter the item name for this expense.', 'error');
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Expense';
+      return;
+    }
+    if (category === 'Salaries' && !staffSelect.value){
+      showToast('Select which staff member this salary is for.', 'error');
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Expense';
+      return;
+    }
+    const staff = allStaff.find(s => s.id === staffSelect.value);
+    let description = descriptionInput.value;
+    if (category === 'Other') description = otherItemName.value;
+    if (category === 'Salaries' && staff) description = `${staff.name}${staff.designation ? ' — ' + staff.designation : ''} salary`;
+
     try {
       await addExpense({
-        category: document.getElementById('category').value,
+        category,
         amount: document.getElementById('amount').value,
         date: document.getElementById('date').value,
-        description: document.getElementById('description').value
+        description,
+        itemName: category === 'Other' ? otherItemName.value : '',
+        staffId: category === 'Salaries' ? staffSelect.value : null,
+        staffName: category === 'Salaries' && staff ? staff.name : ''
       });
       showToast('Expense saved.', 'success');
       document.getElementById('expenseForm').reset();
       document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+      staffField.style.display = 'none';
+      otherItemField.style.display = 'none';
+      descriptionField.style.display = '';
       await loadExpenses();
     } catch(err){
       console.error(err);

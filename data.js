@@ -175,6 +175,32 @@ async function addFeePayment(payment){
 }
 
 /**
+ * Deletes a single fee payment record — used to undo a payment that
+ * was accidentally recorded against the wrong student (e.g. paid
+ * Ali's fee but it got saved under Aliza's name). After deleting the
+ * wrong entry here, go to Pay Fee and record it again for the
+ * correct student.
+ */
+async function deleteFeePayment(id){
+  await deleteDoc(doc(db, 'feePayments', id));
+}
+
+/**
+ * Moves a fee payment from one student to another without losing the
+ * record — a one-click fix for the "paid the wrong student" mistake,
+ * instead of deleting and re-entering it manually.
+ */
+async function reassignFeePayment(paymentId, newStudent){
+  await updateDoc(doc(db, 'feePayments', paymentId), {
+    studentId: newStudent.id,
+    studentNo: newStudent.studentNo || '',
+    studentName: newStudent.name || '',
+    className: newStudent.className || '',
+    correctedAt: serverTimestamp()
+  });
+}
+
+/**
  * Generates the next sequential receipt number, e.g. "R-2026-0001".
  * Uses a simple counter document — fine for a single-admin site.
  */
@@ -432,6 +458,9 @@ async function addExpense(data){
   const ref = await addDoc(collection(db, 'expenses'), {
     category: (data.category || '').trim(),
     description: (data.description || '').trim(),
+    itemName: (data.itemName || '').trim(),
+    staffId: data.staffId || null,
+    staffName: (data.staffName || '').trim(),
     amount: Number(data.amount || 0),
     date: (data.date || '').trim(),
     createdAt: serverTimestamp()

@@ -20,6 +20,9 @@
           <span class="badge badge-danger" id="countBadge">…</span>
         </div>
         <p>Students with unpaid fees for the current period. Both this list and Fee Slip read live from the central database.</p>
+        <div class="form-grid" style="grid-template-columns:260px;margin-bottom:14px;">
+          <select id="classFilter"><option value="">All classes</option></select>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Student No</th><th>Name</th><th>Class</th><th>Father</th><th>Amount Due</th><th></th></tr></thead>
@@ -45,23 +48,39 @@
 
   const listBody = document.getElementById('listBody');
   const countBadge = document.getElementById('countBadge');
+  const classFilter = document.getElementById('classFilter');
+  let allDefaulters = [];
 
-  try {
-    const defaulters = await getDefaulterList();
-    countBadge.textContent = `${defaulters.length} pending`;
-    listBody.innerHTML = defaulters.length
-      ? defaulters.map(s => `
+  function renderList(list){
+    countBadge.textContent = `${list.length} pending`;
+    listBody.innerHTML = list.length
+      ? list.map(s => `
           <tr>
             <td>${s.studentNo || '—'}</td><td>${s.name || '—'}</td><td>${s.className || '—'} ${s.section || ''}</td>
             <td>${s.father || '—'}</td><td><span class="badge badge-danger">${formatCurrency(s.pendingAmount)}</span></td>
             <td><a class="btn btn-outline btn-sm" href="pay-fee.html">Collect →</a></td>
           </tr>
         `).join('')
-      : '<tr class="empty-row"><td colspan="6">No defaulters right now — everyone is paid up. 🎉</td></tr>';
+      : '<tr class="empty-row"><td colspan="6">No defaulters in this class — everyone is paid up. 🎉</td></tr>';
+  }
+
+  try {
+    const [defaulters, classes] = await Promise.all([getDefaulterList(), getAllClasses()]);
+    allDefaulters = defaulters;
+
+    classFilter.innerHTML = '<option value="">All classes</option>' +
+      classes.map(c => `<option value="${c.id}">${c.className}${c.section ? ' - ' + c.section : ''}${c.academicYear ? ' (' + c.academicYear + ')' : ''}</option>`).join('');
+
+    renderList(allDefaulters);
   } catch(e){
     console.error(e);
     listBody.innerHTML = '<tr class="empty-row"><td colspan="6">Error loading defaulter list.</td></tr>';
   }
+
+  classFilter.addEventListener('change', () => {
+    const list = classFilter.value ? allDefaulters.filter(s => s.classId === classFilter.value) : allDefaulters;
+    renderList(list);
+  });
 })();
 </script>
 </body>

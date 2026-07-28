@@ -51,9 +51,13 @@
 
           <div id="receivedList" style="display:none;" class="table-wrap">
             <table>
-              <thead><tr><th>Type</th><th>Period</th><th>Amount</th><th>Concession</th></tr></thead>
+              <thead><tr><th>Type</th><th>Period</th><th>Amount</th><th>Concession</th><th></th></tr></thead>
               <tbody id="receivedBody"></tbody>
             </table>
+            <p style="margin-top:10px;font-size:12px;color:var(--ink-muted);">
+              Paid the wrong student by mistake? Click <strong>Undo</strong> on that entry here, then go to
+              <a href="pay-fee.html">Pay Fee</a> and record it again for the correct student.
+            </p>
           </div>
           <div id="pendingList" style="display:none;margin-top:14px;">
             <div class="card" style="background:var(--danger-bg);border:1px solid #F2C6C6;box-shadow:none;">
@@ -101,7 +105,10 @@
     });
   }
 
+  let currentStudent = null;
+
   async function showStatus(student){
+    currentStudent = student;
     statusArea.style.display = 'block';
     document.getElementById('statusTitle').textContent = `${student.name} — ${student.studentNo}`;
     const badge = document.getElementById('statusBadge');
@@ -117,9 +124,28 @@
 
     document.getElementById('receivedBody').innerHTML = status.payments.length
       ? status.payments.map(p => `
-          <tr><td>${p.type}</td><td>${p.period || '—'}</td><td>${formatCurrency(p.amount)}</td><td>${formatCurrency(p.concession)}</td></tr>
+          <tr>
+            <td>${p.type}</td><td>${p.period || '—'}</td><td>${formatCurrency(p.amount)}</td><td>${formatCurrency(p.concession)}</td>
+            <td><button class="btn btn-danger btn-sm" data-undo="${p.id}">Undo</button></td>
+          </tr>
         `).join('')
-      : `<tr class="empty-row"><td colspan="4">No payments recorded yet.</td></tr>`;
+      : `<tr class="empty-row"><td colspan="5">No payments recorded yet.</td></tr>`;
+
+    document.getElementById('receivedBody').querySelectorAll('[data-undo]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Undo this payment? Use this only if it was recorded for the wrong student by mistake. This cannot be undone.')) return;
+        btn.disabled = true; btn.textContent = 'Removing…';
+        try {
+          await deleteFeePayment(btn.dataset.undo);
+          showToast('Payment removed. You can now record it correctly from Pay Fee.', 'success');
+          await showStatus(currentStudent);
+        } catch(e){
+          console.error(e);
+          showToast('Could not undo payment. ' + friendlyDbError(e), 'error');
+          btn.disabled = false; btn.textContent = 'Undo';
+        }
+      });
+    });
 
     const parts = [];
     if (!status.admissionPaid && student.admissionFee) parts.push(`Admission fee of ${formatCurrency(student.admissionFee)} unpaid`);
