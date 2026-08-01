@@ -119,3 +119,27 @@ in words, a Paid mark, a scannable QR code, a blank "School Stamp" circle,
 and a cashier signature line — ready to print and hand to a parent.
 The phone/address/email in the footer are placeholders — open `pay-fee.html`
 and search for "0312-3456789" to put in the school's real contact details.
+
+## Editing the public website (Home page)
+
+The home page (`index.html`) now has **no Admin button in the top menu** — the
+only way in for staff is the discreet **🔐 Admin Login** link in the footer.
+
+After logging in, open **Edit Website** (Dashboard → "Edit Website", or the
+sidebar under *Overview*). This page lets the admin change **everything** shown
+on the home page — phone/email/address, school name, hero heading & buttons,
+floating badges, About text, the "Why Choose Us" cards, stats labels, the
+Fees section wording, the scrolling Subjects strip, the FAQ questions/answers,
+the Contact section and the footer.
+
+How it works:
+- All of this text lives in a single Firestore document: `siteContent/index`.
+- `index.html` loads it via `cms.js` (`applySiteContent()`) and paints it on
+  top of the built-in default text. **Anything not yet saved keeps its default**,
+  so the site never looks empty.
+- Press **Save Changes** on the Edit Website page → refresh the home page to
+  see it live. **Reset to Default** re-fills the form with the original text
+  (you still have to press Save to make that go live).
+
+Firestore rules must allow read/write on `siteContent` just like the other
+collections (`allow read, write: if true;`).

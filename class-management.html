@@ -172,6 +172,7 @@
 
   document.getElementById('classForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
     try {

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advance Fee Card — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* ---- screen preview of a card (kept close to the print version) ---- */
+  .fee-card{
+    display:flex; align-items:center; justify-content:space-between; gap:14px;
+    border:1.5px dashed var(--border); border-radius:10px; padding:14px 18px; background:#fff;
+  }
+  .fee-card + .fee-card{ margin-top:10px; }
+  .fc-left{ display:flex; align-items:center; gap:12px; }
+  .fc-left img{ width:44px; height:44px; border-radius:8px; object-fit:cover; border:1px solid var(--border); }
+  .fc-name{ font-weight:800; font-family:var(--font-display); color:var(--ink); }
+  .fc-sub{ font-size:12.5px; color:var(--ink-muted); }
+  .fc-grid{ display:grid; grid-template-columns:repeat(3,auto); gap:2px 18px; font-size:12px; color:var(--ink-muted); margin-top:4px; }
+  .fc-due{ text-align:right; }
+  .fc-due .amt{ font-family:var(--font-display); font-weight:800; font-size:19px; color:var(--danger); }
+  .fc-due .lbl{ font-size:11px; color:var(--ink-muted); }
+
+  /* ---- print-only pages: built + injected by JS right before printing ---- */
+  #printRoot{ display:none; }
+
+  @media print{
+    .no-print, .sidebar, .topbar{ display:none !important; }
+    .page{ padding:0 !important; }
+    body{ background:#fff !important; }
+    #printRoot{ display:block !important; }
+    #screenPreview{ display:none !important; }
+
+    .a4-page{
+      width:210mm; height:297mm; display:flex; flex-direction:column;
+      page-break-after: always; overflow:hidden;
+    }
+    .a4-page:last-child{ page-break-after: auto; }
+
+    .p-card{
+      flex:1; display:flex; align-items:center; justify-content:space-between;
+      padding:10mm 12mm; border-bottom:2px dashed #999; position:relative;
+    }
+    .a4-page .p-card:last-child{ border-bottom:none; }
+    .p-card.single{ height:99mm; flex:none; }
+
+    .p-card .cut-hint{
+      position:absolute; left:-2mm; top:50%; font-size:8px; color:#999; transform:translateY(-50%) rotate(-90deg);
+    }
+    .p-left{ max-width:65%; }
+    .p-school{ font-size:10.5px; font-weight:800; color:var(--primary-dark); font-family:var(--font-display); }
+    .p-title{ font-size:9.5px; color:var(--ink-muted); margin:1px 0 6px; letter-spacing:.4px; text-transform:uppercase; }
+    .p-name{ font-size:16px; font-weight:800; font-family:var(--font-display); color:var(--ink); margin-bottom:2px; }
+    .p-row{ font-size:11px; color:var(--ink); margin:1px 0; }
+    .p-row b{ color:var(--ink-muted); font-weight:600; }
+    .p-note{ font-size:9.5px; color:var(--ink-muted); margin-top:6px; }
+    .p-right{ text-align:right; }
+    .p-right .amt{ font-family:var(--font-display); font-weight:900; font-size:24px; color:var(--danger); }
+    .p-right .lbl{ font-size:9.5px; color:var(--ink-muted); }
+    .p-right img{ width:26px; height:26px; border-radius:6px; margin-bottom:6px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card no-print">
+        <div class="card-head"><h3>Advance Fee Card</h3></div>
+        <p>Printable reminder cards — hand these to parents (or send home with the student) before the due date so fees get deposited in advance. Whole-class printing fits <strong>3 cards per A4 sheet</strong>; a single student prints on <strong>1/3 of an A4 sheet</strong> to save paper.</p>
+
+        <div class="form-grid" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px;">
+          <div class="field">
+            <label>For Month / Period</label>
+            <input type="text" id="periodInput" placeholder="e.g. August 2026">
+          </div>
+          <div class="field">
+            <label>Deposit Before</label>
+            <input type="text" id="dueDateInput" value="the 15th of this month">
+          </div>
+        </div>
+
+        <div class="form-grid" style="grid-template-columns:auto 1fr;align-items:end;margin-bottom:14px;">
+          <div class="field" style="margin:0;">
+            <label>Mode</label>
+            <select id="modeSelect">
+              <option value="class">Whole Class (3 cards per A4 page)</option>
+              <option value="single">Single Student (1/3 A4 page)</option>
+            </select>
+          </div>
+          <div class="field" id="classFieldWrap" style="margin:0;">
+            <label>Class</label>
+            <select id="classSelect"><option value="">Select class…</option></select>
+          </div>
+          <div class="field" id="studentFieldWrap" style="margin:0;display:none;grid-column:2;">
+            <label>Search Student</label>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="studentSearch" placeholder="Student No, Name, or Class…" style="flex:1;padding:12px 14px;border-radius:8px;border:1.5px solid var(--border);font-size:14px;">
+              <button class="btn btn-outline" id="studentSearchBtn">Search</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="studentResults" class="table-wrap" style="display:none;margin-bottom:14px;">
+          <table>
+            <thead><tr><th>Student No</th><th>Name</th><th>Class</th><th>Father</th><th></th></tr></thead>
+            <tbody id="studentResultsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" id="generateBtn">Generate Cards</button>
+          <button class="btn btn-outline" id="printBtn" style="display:none;">🖨 Print</button>
+        </div>
+      </div>
+
+      <div class="card no-print" id="previewCard" style="display:none;">
+        <div class="card-head">
+          <h3>Preview</h3>
+          <span class="badge" id="previewCount"></span>
+        </div>
+        <div id="screenPreview"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="printRoot"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Advance Fee Card', breadcrumb: 'Print advance fee-collection cards — class-wise or single student' });
+  await requireAuth();
+
+  document.getElementById('periodInput').value = currentPeriod();
+
+  const modeSelect = document.getElementById('modeSelect');
+  const classFieldWrap = document.getElementById('classFieldWrap');
+  const studentFieldWrap = document.getElementById('studentFieldWrap');
+  const classSelect = document.getElementById('classSelect');
+  const studentResults = document.getElementById('studentResults');
+  const studentResultsBody = document.getElementById('studentResultsBody');
+  const previewCard = document.getElementById('previewCard');
+  const screenPreview = document.getElementById('screenPreview');
+  const previewCount = document.getElementById('previewCount');
+  const printBtn = document.getElementById('printBtn');
+
+  let classes = [];
+  let pickedSingleStudent = null;
+  let currentCards = []; // the data actually generated for print
+  let currentMode = 'class';
+
+  try {
+    classes = await getAllClasses();
+    classSelect.innerHTML = '<option value="">Select class…</option>' +
+      classes.map(c => `<option value="${c.id}">${c.className}${c.section ? ' - ' + c.section : ''}${c.academicYear ? ' (' + c.academicYear + ')' : ''}</option>`).join('');
+  } catch(e){ console.error(e); }
+
+  function toggleMode(){
+    currentMode = modeSelect.value;
+    classFieldWrap.style.display = currentMode === 'class' ? 'block' : 'none';
+    studentFieldWrap.style.display = currentMode === 'single' ? 'block' : 'none';
+    studentResults.style.display = 'none';
+    previewCard.style.display = 'none';
+    printBtn.style.display = 'none';
+  }
+  modeSelect.addEventListener('change', toggleMode);
+  toggleMode();
+
+  async function runStudentSearch(){
+    const term = document.getElementById('studentSearch').value;
+    const rows = await searchStudents(term);
+    studentResults.style.display = 'block';
+    studentResultsBody.innerHTML = rows.length
+      ? rows.map(s => `
+          <tr>
+            <td>${s.studentNo || '—'}</td><td>${s.name || '—'}</td><td>${s.className || '—'} ${s.section || ''}</td>
+            <td>${s.father || '—'}</td><td><button class="btn btn-outline btn-sm" data-pick="${s.id}">Select</button></td>
+          </tr>
+        `).join('')
+      : '<tr class="empty-row"><td colspan="5">No students found.</td></tr>';
+    studentResultsBody.querySelectorAll('[data-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        pickedSingleStudent = rows.find(r => r.id === btn.dataset.pick);
+        document.getElementById('studentSearch').value = `${pickedSingleStudent.name} (${pickedSingleStudent.studentNo})`;
+        studentResults.style.display = 'none';
+      });
+    });
+  }
+  document.getElementById('studentSearchBtn').addEventListener('click', runStudentSearch);
+  document.getElementById('studentSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); runStudentSearch(); } });
+
+  function cardFieldsFor(student, status){
+    return {
+      studentNo: student.studentNo || '—',
+      name: student.name || '—',
+      father: student.father || '—',
+      className: student.className || '—',
+      section: student.section || '',
+      due: status.pendingAmount
+    };
+  }
+
+  function renderScreenPreview(cards){
+    screenPreview.innerHTML = cards.map(c => `
+      <div class="fee-card">
+        <div>
+          <div class="fc-name">${c.name}</div>
+          <div class="fc-sub">S/o D/o ${c.father}</div>
+          <div class="fc-grid">
+            <div>St. No: <strong>${c.studentNo}</strong></div>
+            <div>Class: <strong>${c.className} ${c.section}</strong></div>
+          </div>
+        </div>
+        <div class="fc-due">
+          <div class="amt">${formatCurrency(c.due)}</div>
+          <div class="lbl">Fees Remaining</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function buildPrintMarkup(cards, mode, period, dueDate){
+    const printRoot = document.getElementById('printRoot');
+    const cardHtml = (c) => `
+      <div class="p-card ${mode === 'single' ? 'single' : ''}">
+        <div class="p-left">
+          <div class="p-school">Al-Haseeb Model Sec. School</div>
+          <div class="p-title">Advance Fee Reminder — ${period}</div>
+          <div class="p-name">${c.name}</div>
+          <div class="p-row"><b>Father:</b> ${c.father}</div>
+          <div class="p-row"><b>St. No:</b> ${c.studentNo} &nbsp; <b>Class:</b> ${c.className} ${c.section}</div>
+          <div class="p-note">Kindly deposit the fee before ${dueDate} to avoid a late fine.</div>
+        </div>
+        <div class="p-right">
+          <img src="logo.png" alt="">
+          <div class="amt">${formatCurrency(c.due)}</div>
+          <div class="lbl">Fees Remaining</div>
+        </div>
+      </div>
+    `;
+
+    if (mode === 'single'){
+      printRoot.innerHTML = `<div class="a4-page" style="height:99mm;">${cardHtml(cards[0])}</div>`;
+      return;
+    }
+
+    let pagesHtml = '';
+    for (let i = 0; i < cards.length; i += 3){
+      const group = cards.slice(i, i + 3);
+      pagesHtml += `<div class="a4-page">${group.map(cardHtml).join('')}</div>`;
+    }
+    printRoot.innerHTML = pagesHtml;
+  }
+
+  document.getElementById('generateBtn').addEventListener('click', async () => {
+    const period = document.getElementById('periodInput').value.trim() || currentPeriod();
+    const dueDate = document.getElementById('dueDateInput').value.trim() || 'the 15th of this month';
+    const generateBtn = document.getElementById('generateBtn');
+    generateBtn.disabled = true; generateBtn.textContent = 'Loading…';
+
+    try {
+      let cards = [];
+      if (currentMode === 'class'){
+        if (!classSelect.value){ showToast('Please select a class first.', 'error'); return; }
+        const students = await studentsInClass(classSelect.value);
+        if (students.length === 0){ showToast('No students found in this class.', 'error'); return; }
+        for (const s of students){
+          const status = await feeStatusForStudent(s);
+          cards.push(cardFieldsFor(s, status));
+        }
+        cards.sort((a, b) => (a.studentNo || '').localeCompare(b.studentNo || ''));
+      } else {
+        if (!pickedSingleStudent){ showToast('Please search and select a student first.', 'error'); return; }
+        const status = await feeStatusForStudent(pickedSingleStudent);
+        cards.push(cardFieldsFor(pickedSingleStudent, status));
+      }
+
+      currentCards = cards;
+      previewCount.textContent = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
+      renderScreenPreview(cards);
+      buildPrintMarkup(cards, currentMode, period, dueDate);
+      previewCard.style.display = 'block';
+      printBtn.style.display = 'inline-flex';
+      previewCard.scrollIntoView({ behavior: 'smooth' });
+    } catch(e){
+      console.error(e);
+      showToast('Could not load fee data. ' + friendlyDbError(e), 'error');
+    } finally {
+      generateBtn.disabled = false; generateBtn.textContent = 'Generate Cards';
+    }
+  });
+
+  // Sets a page-specific @page size right before printing: full A4 for
+  // class sheets (3 cards each), or a short 210mm x 99mm page for a
+  // single card, so a single card doesn't waste a whole sheet.
+  let pageStyleTag = null;
+  function applyPrintPageSize(mode){
+    if (pageStyleTag) pageStyleTag.remove();
+    pageStyleTag = document.createElement('style');
+    pageStyleTag.textContent = mode === 'single'
+      ? '@page{ size:210mm 99mm; margin:0; }'
+      : '@page{ size:210mm 297mm; margin:0; }';
+    document.head.appendChild(pageStyleTag);
+  }
+
+  printBtn.addEventListener('click', () => {
+    if (!currentCards.length) return;
+    applyPrintPageSize(currentMode);
+    window.print();
+  });
+})();
+</script>
+</body>
+</html>

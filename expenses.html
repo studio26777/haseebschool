@@ -179,6 +179,7 @@
 
   document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
     const category = categorySelect.value;

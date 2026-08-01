@@ -105,6 +105,7 @@
 
   document.getElementById('noticeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     const postBtn = document.getElementById('postBtn');
     postBtn.disabled = true; postBtn.textContent = 'Posting…';
     try {

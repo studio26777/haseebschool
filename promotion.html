@@ -121,6 +121,7 @@
 
   document.getElementById('promoForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     if (!selected) return;
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';

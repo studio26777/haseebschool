@@ -316,6 +316,23 @@ async function addResult(result){
   return ref.id;
 }
 
+/* -------------------- PUBLIC PORTAL (index.html) -------------------- */
+/**
+ * Used by the public "Check Result" form on index.html. On purpose
+ * this requires BOTH the Student No AND the B-Form/CNIC No. to match
+ * before returning anything — knowing just a student number (which
+ * is often sequential/guessable) is not enough to see someone else's
+ * result or personal info.
+ */
+async function publicVerifyStudent(studentNo, bForm){
+  const term = (studentNo || '').trim();
+  if (!term) return null;
+  const snap = await getDocs(query(collection(db, 'students'), where('studentNo', '==', term)));
+  const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const norm = v => (v || '').toString().trim().toLowerCase();
+  return rows.find(r => norm(r.bForm) === norm(bForm)) || null;
+}
+
 async function resultsForStudent(studentId){
   const snap = await getDocs(query(collection(db, 'results'), where('studentId', '==', studentId)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))

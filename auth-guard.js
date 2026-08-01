@@ -78,7 +78,7 @@ function doAutoLock(){
   sessionStorage.removeItem('hs_session_token');
   sessionStorage.removeItem('hs_last_activity');
   sessionStorage.removeItem('hs_logged_in');
-  window.location.href = 'index.html?locked=1';
+  window.location.href = 'admin-login.html?locked=1';
 }
 
 function resetIdleTimer(){
@@ -128,7 +128,7 @@ async function claimSingleSession(){
       if (remoteToken && localSessionToken && remoteToken !== localSessionToken) {
         sessionStorage.removeItem('hs_session_token');
         sessionStorage.removeItem('hs_logged_in');
-        window.location.href = 'index.html?kicked=1';
+        window.location.href = 'admin-login.html?kicked=1';
       }
     });
   } catch(e){
@@ -160,7 +160,7 @@ function renderTopbarUser(){
     sessionStorage.removeItem('hs_session_token');
     sessionStorage.removeItem('hs_last_activity');
     sessionStorage.removeItem('hs_logged_in');
-    window.location.href = 'index.html';
+    window.location.href = 'admin-login.html';
   });
   document.getElementById('changePassBtn').addEventListener('click', () => {
     const current = prompt('Enter your CURRENT password to continue:');
@@ -224,7 +224,7 @@ function requireAuth(){
   return new Promise((resolve) => {
     const loggedIn = sessionStorage.getItem('hs_logged_in') === '1';
     if (!loggedIn){
-      window.location.href = 'index.html';
+      window.location.href = 'admin-login.html';
       return;
     }
     claimSingleSession().finally(() => {

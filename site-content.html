@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Edit Website — Haseeb School</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* Page-local helpers so this reuses the existing admin theme */
+  .cms-group{ margin-bottom:22px; }
+  .cms-group > h4{ font-size:13px; text-transform:uppercase; letter-spacing:.5px; color:var(--primary-dark,#0B2C4A);
+    margin:0 0 12px; padding-bottom:8px; border-bottom:1px dashed var(--border); }
+  .cms-list-row{ display:grid; gap:10px; align-items:start; padding:14px; border:1px solid var(--border);
+    border-radius:12px; background:var(--surface-muted); margin-bottom:12px; }
+  .cms-list-row .rm{ justify-self:end; }
+  .row-why{ grid-template-columns: 120px 70px 1fr; }
+  .row-why .full{ grid-column:1 / -1; }
+  .row-faq{ grid-template-columns:1fr; }
+  .row-subject{ grid-template-columns:1fr auto; align-items:center; }
+  .cms-hint{ font-size:12px; color:var(--ink-muted); margin:-4px 0 14px; }
+  .save-bar{ position:sticky; bottom:0; z-index:5; background:var(--surface,#fff);
+    border-top:1px solid var(--border); padding:14px 0; margin-top:8px;
+    display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .save-bar .spacer{ flex:1; }
+  textarea{ width:100%; padding:12px 14px; border-radius:var(--radius-sm,10px); border:1.5px solid var(--border);
+    font-size:14px; font-family:var(--font-body); background:var(--surface-muted); color:var(--ink); resize:vertical; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <div class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Edit Website (Home Page)</h3>
+          <a href="index.html" target="_blank" class="btn btn-outline btn-sm">Open Website ↗</a>
+        </div>
+        <p class="cms-hint">Yahan se home page ki har cheez badal sakte hain. Save karte hi live website par apply ho jayegi.
+          Jo field khaali chhod denge uska default text waisa hi rahega.</p>
+        <div id="cmsFields"><p>Loading…</p></div>
+      </div>
+
+    </div>
+
+    <div class="save-bar">
+      <div class="wrap" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%;max-width:none;padding:0 24px;">
+        <button class="btn btn-primary" id="saveBtn">Save Changes</button>
+        <button class="btn btn-outline" id="resetBtn">Reset to Default</button>
+        <div class="spacer"></div>
+        <span class="badge badge-neutral" id="saveStatus">Loaded</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="data.js"></script>
+<script src="cms.js"></script>
+<script src="auth-guard.js"></script>
+<script src="shell.js"></script>
+<script>
+(async () => {
+  renderShell({ title: 'Edit Website', breadcrumb: 'Change the text, badges, subjects, cards and FAQs shown on the public home page' });
+  await requireAuth();
+
+  const mount = document.getElementById('cmsFields');
+  const status = document.getElementById('saveStatus');
+
+  /* ---- Which plain text/textarea fields to show, grouped ---- */
+  const GROUPS = [
+    ['Contact & Top Bar', [
+      ['phone','Phone number','text'],
+      ['email','Email address','text'],
+      ['hours','Office hours (top bar)','text'],
+      ['address','School address','text']
+    ]],
+    ['Brand / School Name', [
+      ['schoolName','School name (nav + footer)','text'],
+      ['brandTagline','Small tagline under name','text']
+    ]],
+    ['Hero — Top Banner', [
+      ['heroEyebrow','Small label above heading','text'],
+      ['heroHeading','Main heading','text'],
+      ['heroWord','Highlighted word (اقرأ)','text'],
+      ['heroLead','Intro paragraph','textarea'],
+      ['heroBtn1','Button 1 label','text'],
+      ['heroBtn2','Button 2 label','text'],
+      ['heroTrust1','Trust point 1','text'],
+      ['heroTrust2','Trust point 2','text'],
+      ['heroTrust3','Trust point 3','text']
+    ]],
+    ['Hero — Floating Badges', [
+      ['chip1Title','Badge 1 title','text'],['chip1Sub','Badge 1 subtitle','text'],
+      ['chip2Title','Badge 2 title','text'],['chip2Sub','Badge 2 subtitle','text'],
+      ['chip3Title','Badge 3 title','text'],['chip3Sub','Badge 3 subtitle','text']
+    ]],
+    ['About Section', [
+      ['aboutBrandName','Card brand name','text'],
+      ['aboutBrandSub','Card brand subtitle','text'],
+      ['aboutEyebrow','Small label','text'],
+      ['aboutHeading','Heading','text'],
+      ['aboutP1','Paragraph 1','textarea'],
+      ['aboutP2','Paragraph 2','textarea'],
+      ['aboutPoint1','Point 1','text'],
+      ['aboutPoint2','Point 2','text'],
+      ['aboutPoint3','Point 3','text'],
+      ['aboutPoint4','Point 4','text']
+    ]],
+    ['Why Choose Us — Heading', [
+      ['whyEyebrow','Small label','text'],
+      ['whyHeading','Heading','text'],
+      ['whySub','Subtitle','textarea']
+    ]],
+    ['Stats Band', [
+      ['stat1Num','Stat 1 number','text'],['stat1Label','Stat 1 label','text'],
+      ['stat2Label','Stat 2 label (number is automatic)','text'],
+      ['stat3Label','Stat 3 label (number is automatic)','text'],
+      ['stat4Num','Stat 4 number','text'],['stat4Label','Stat 4 label','text']
+    ]],
+    ['Fees Section', [
+      ['feesEyebrow','Small label','text'],
+      ['feesHeading','Heading','text'],
+      ['feesSub','Subtitle','textarea'],
+      ['feesNote','Note under fee cards','textarea']
+    ]],
+    ['FAQ — Heading', [
+      ['faqEyebrow','Small label','text'],
+      ['faqHeading','Heading','text']
+    ]],
+    ['Contact Section', [
+      ['contactEyebrow','Small label','text'],
+      ['contactHeading','Heading','text'],
+      ['contactText','Paragraph','textarea'],
+      ['contactPhoneSub','Phone caption','text'],
+      ['contactEmailSub','Email caption','text'],
+      ['contactAddressSub','Address caption','text']
+    ]],
+    ['Footer', [
+      ['footerTagline','Footer tagline','textarea']
+    ]]
+  ];
+
+  function esc(v){ return cmsEsc(v); }
+
+  function fieldHTML(key, label, type, val){
+    const v = esc(val || '');
+    const input = (type === 'textarea')
+      ? `<textarea id="f_${key}" rows="3">${v}</textarea>`
+      : `<input type="text" id="f_${key}" value="${v}">`;
+    return `<div class="field"><label>${label}</label>${input}</div>`;
+  }
+
+  // Local working copy of the three repeatable lists
+  let subjects = [], whyCards = [], faqItems = [];
+
+  function renderSubjects(){
+    const box = document.getElementById('subjectsBox');
+    box.innerHTML = subjects.map((s,i) => `
+      <div class="cms-list-row row-subject">
+        <input type="text" data-sub="${i}" value="${esc(s)}" placeholder="Subject name">
+        <button type="button" class="btn btn-outline btn-sm rm" data-rmsub="${i}">Remove</button>
+      </div>`).join('') || '<p class="cms-hint">No subjects yet.</p>';
+    box.querySelectorAll('[data-rmsub]').forEach(b => b.addEventListener('click', () => { syncSubjects(); subjects.splice(+b.dataset.rmsub,1); renderSubjects(); }));
+  }
+  function syncSubjects(){
+    document.querySelectorAll('[data-sub]').forEach(inp => { subjects[+inp.dataset.sub] = inp.value; });
+  }
+
+  function renderWhy(){
+    const box = document.getElementById('whyBox');
+    box.innerHTML = whyCards.map((c,i) => `
+      <div class="cms-list-row row-why">
+        <select data-wtone="${i}">
+          ${['green','blue','gold'].map(t => `<option value="${t}"${c.tone===t?' selected':''}>${t}</option>`).join('')}
+        </select>
+        <input type="text" data-wicon="${i}" value="${esc(c.icon)}" placeholder="Icon">
+        <input type="text" data-wtitle="${i}" value="${esc(c.title)}" placeholder="Card title">
+        <textarea class="full" data-wtext="${i}" rows="2" placeholder="Card description">${esc(c.text)}</textarea>
+        <button type="button" class="btn btn-outline btn-sm rm full" data-rmwhy="${i}" style="justify-self:end;">Remove card</button>
+      </div>`).join('') || '<p class="cms-hint">No cards yet.</p>';
+    box.querySelectorAll('[data-rmwhy]').forEach(b => b.addEventListener('click', () => { syncWhy(); whyCards.splice(+b.dataset.rmwhy,1); renderWhy(); }));
+  }
+  function syncWhy(){
+    whyCards.forEach((c,i) => {
+      const g = s => (document.querySelector(`[data-${s}="${i}"]`) || {}).value;
+      c.tone = g('wtone'); c.icon = g('wicon'); c.title = g('wtitle'); c.text = g('wtext');
+    });
+  }
+
+  function renderFaq(){
+    const box = document.getElementById('faqBox');
+    box.innerHTML = faqItems.map((f,i) => `
+      <div class="cms-list-row row-faq">
+        <input type="text" data-fq="${i}" value="${esc(f.q)}" placeholder="Question">
+        <textarea data-fa="${i}" rows="2" placeholder="Answer">${esc(f.a)}</textarea>
+        <button type="button" class="btn btn-outline btn-sm rm" data-rmfaq="${i}" style="justify-self:end;">Remove</button>
+      </div>`).join('') || '<p class="cms-hint">No questions yet.</p>';
+    box.querySelectorAll('[data-rmfaq]').forEach(b => b.addEventListener('click', () => { syncFaq(); faqItems.splice(+b.dataset.rmfaq,1); renderFaq(); }));
+  }
+  function syncFaq(){
+    faqItems.forEach((f,i) => {
+      f.q = (document.querySelector(`[data-fq="${i}"]`)||{}).value || '';
+      f.a = (document.querySelector(`[data-fa="${i}"]`)||{}).value || '';
+    });
+  }
+
+  function buildForm(data){
+    let html = '';
+    // Text groups
+    GROUPS.forEach(([group, fields]) => {
+      html += `<div class="cms-group"><h4>${group}</h4><div class="form-grid">`;
+      fields.forEach(([key,label,type]) => { html += fieldHTML(key,label,type,data[key]); });
+      html += `</div></div>`;
+    });
+    // Subjects list
+    html += `<div class="cms-group"><h4>Subjects (scrolling strip)</h4>
+      <div id="subjectsBox"></div>
+      <button type="button" class="btn btn-outline btn-sm" id="addSubject">+ Add subject</button></div>`;
+    // Why cards list
+    html += `<div class="cms-group"><h4>Why Choose Us — Cards</h4>
+      <p class="cms-hint">Colour = green / blue / gold. Icon = koi bhi emoji.</p>
+      <div id="whyBox"></div>
+      <button type="button" class="btn btn-outline btn-sm" id="addWhy">+ Add card</button></div>`;
+    // FAQ list
+    html += `<div class="cms-group"><h4>FAQ — Questions & Answers</h4>
+      <div id="faqBox"></div>
+      <button type="button" class="btn btn-outline btn-sm" id="addFaq">+ Add question</button></div>`;
+
+    mount.innerHTML = html;
+
+    subjects = Array.isArray(data.subjects) ? data.subjects.slice() : [];
+    whyCards = Array.isArray(data.whyCards) ? data.whyCards.map(c => ({...c})) : [];
+    faqItems = Array.isArray(data.faqItems) ? data.faqItems.map(f => ({...f})) : [];
+    renderSubjects(); renderWhy(); renderFaq();
+
+    document.getElementById('addSubject').addEventListener('click', () => { syncSubjects(); subjects.push(''); renderSubjects(); });
+    document.getElementById('addWhy').addEventListener('click', () => { syncWhy(); whyCards.push({tone:'green',icon:'⭐',title:'',text:''}); renderWhy(); });
+    document.getElementById('addFaq').addEventListener('click', () => { syncFaq(); faqItems.push({q:'',a:''}); renderFaq(); });
+  }
+
+  function collect(){
+    const out = {};
+    GROUPS.forEach(([,fields]) => fields.forEach(([key]) => {
+      const el = document.getElementById('f_' + key);
+      if (el) out[key] = el.value.trim();
+    }));
+    syncSubjects(); syncWhy(); syncFaq();
+    out.subjects = subjects.map(s => (s||'').trim()).filter(Boolean);
+    out.whyCards = whyCards
+      .map(c => ({ tone:(c.tone||'green'), icon:(c.icon||'').trim(), title:(c.title||'').trim(), text:(c.text||'').trim() }))
+      .filter(c => c.title || c.text);
+    out.faqItems = faqItems
+      .map(f => ({ q:(f.q||'').trim(), a:(f.a||'').trim() }))
+      .filter(f => f.q || f.a);
+    return out;
+  }
+
+  // ---- Initial load (defaults merged with anything saved) ----
+  try {
+    const data = await getSiteContent();
+    buildForm(data);
+    status.textContent = 'Loaded';
+  } catch(e){
+    console.error(e);
+    mount.innerHTML = '<p>Could not load content. ' + friendlyDbError(e) + '</p>';
+  }
+
+  // ---- Save ----
+  document.getElementById('saveBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…'; status.textContent = 'Saving…';
+    try {
+      await saveSiteContent(collect());
+      showToast('Website updated. Refresh the home page to see changes.', 'success');
+      status.textContent = 'Saved ✓'; status.className = 'badge badge-success';
+    } catch(err){
+      console.error(err);
+      showToast('Could not save. ' + friendlyDbError(err), 'error');
+      status.textContent = 'Save failed'; status.className = 'badge badge-danger';
+    } finally {
+      btn.disabled = false; btn.textContent = 'Save Changes';
+    }
+  });
+
+  // ---- Reset to defaults (fills the form; still needs Save to go live) ----
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    if (!confirm('Reset every field back to the original default text? (Nothing is saved until you press Save.)')) return;
+    buildForm(JSON.parse(JSON.stringify(SITE_CONTENT_DEFAULTS)));
+    status.textContent = 'Reset — not saved yet'; status.className = 'badge badge-gold';
+    showToast('Fields reset to default. Press Save to make it live.', '');
+  });
+})();
+</script>
+</body>
+</html>

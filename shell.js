@@ -6,7 +6,8 @@
 const NAV_ITEMS = [
   { group: 'Overview', links: [
     { href: 'dashboard.html', num: '•', label: 'Dashboard' },
-    { href: 'notices.html', num: '★', label: 'Notice Board' }
+    { href: 'notices.html', num: '★', label: 'Notice Board' },
+    { href: 'site-content.html', num: '✎', label: 'Edit Website' }
   ]},
   { group: 'Students', links: [
     { href: 'new-student.html', num: '1', label: 'New Student' },
@@ -16,7 +17,8 @@ const NAV_ITEMS = [
   { group: 'Fees', links: [
     { href: 'fee-slip.html', num: '3', label: 'Fee Slip / Status' },
     { href: 'pay-fee.html', num: '4', label: 'Pay Fee' },
-    { href: 'defaulter-list.html', num: '!', label: 'Defaulter List' }
+    { href: 'defaulter-list.html', num: '!', label: 'Defaulter List' },
+    { href: 'advance-fee-card.html', num: '📇', label: 'Advance Fee Card' }
   ]},
   { group: 'Academics', links: [
     { href: 'promotion.html', num: '6', label: 'Change Section / Promotion' },

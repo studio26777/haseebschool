@@ -218,6 +218,7 @@
 
   document.getElementById('feeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     if (!selected) return;
     const collectBtn = document.getElementById('collectBtn');
     collectBtn.disabled = true; collectBtn.textContent = 'Saving…';

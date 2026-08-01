@@ -45,6 +45,14 @@
             </div>
             <div class="field"><label>Section</label><input type="text" id="section"></div>
             <div class="field"><label>Academic Year</label><input type="text" id="academicYear"></div>
+            <div class="field">
+              <label>Student Photo <span style="font-weight:400;color:var(--ink-muted);">(optional)</span></label>
+              <input type="file" id="photoInput" accept="image/*">
+              <p style="margin:6px 0 0;font-size:12px;">Leave empty to keep the current photo unchanged.</p>
+            </div>
+            <div class="field" style="align-items:flex-end;display:flex;">
+              <img id="photoPreview" alt="Preview" style="width:90px;height:90px;object-fit:cover;border-radius:10px;border:1.5px solid var(--border);display:none;">
+            </div>
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="saveBtn">Save Changes to Database</button>
@@ -130,8 +138,46 @@
     }
   }
 
+  let photoDataUrl = ''; // '' means "no change" here (unlike New Student, where '' means "no photo")
+  function resizeImageToDataUrl(file, maxSize){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('That file does not look like a valid image.'));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > height && width > maxSize){ height = Math.round(height * (maxSize / width)); width = maxSize; }
+          else if (height > maxSize){ width = Math.round(width * (maxSize / height)); height = maxSize; }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.7));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  document.getElementById('photoInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file){ return; } // keep existing photoDataUrl / preview as-is
+    try {
+      photoDataUrl = await resizeImageToDataUrl(file, 300);
+      const prev = document.getElementById('photoPreview');
+      prev.src = photoDataUrl; prev.style.display = 'block';
+    } catch(err){
+      console.error(err);
+      showToast('Could not read that photo — the rest of the changes can still be saved.', 'error');
+      e.target.value = '';
+    }
+  });
+
   function openEdit(s){
     currentId = s.id;
+    photoDataUrl = '';
+    document.getElementById('photoInput').value = '';
     document.getElementById('studentNo').value = s.studentNo || '';
     document.getElementById('name').value = s.name || '';
     document.getElementById('father').value = s.father || '';
@@ -142,6 +188,9 @@
     classSelect.value = s.classId || '';
     document.getElementById('section').value = s.section || '';
     document.getElementById('academicYear').value = s.academicYear || currentAcademicYear();
+    const prev = document.getElementById('photoPreview');
+    if (s.photoUrl){ prev.src = s.photoUrl; prev.style.display = 'block'; }
+    else { prev.style.display = 'none'; prev.removeAttribute('src'); }
     editCard.style.display = 'block';
     editCard.scrollIntoView({ behavior:'smooth' });
   }
@@ -171,12 +220,13 @@
 
   document.getElementById('editForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     if (!currentId) return;
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
     const cls = classes.find(c => c.id === classSelect.value);
     try {
-      await updateStudent(currentId, {
+      const updates = {
         name: document.getElementById('name').value.trim(),
         father: document.getElementById('father').value.trim(),
         bForm: document.getElementById('bForm').value.trim(),
@@ -189,7 +239,9 @@
         academicYear: document.getElementById('academicYear').value.trim(),
         monthlyFee: cls ? Number(cls.monthlyFee || 0) : 0,
         annualFee: cls ? Number(cls.annualFee || 0) : 0
-      });
+      };
+      if (photoDataUrl) updates.photoUrl = photoDataUrl; // only overwrite the photo if a new one was picked
+      await updateStudent(currentId, updates);
       showToast('Changes saved to database.', 'success');
       editCard.style.display = 'none';
       runSearch();
